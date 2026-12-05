@@ -49,7 +49,8 @@ let publication,
   charts = [],
   worker,
   queryId = 0,
-  renderVersion = 0;
+  renderVersion = 0,
+  disposeTeammateGraph;
 const red = "#e10600",
   blue = "#4d8dff";
 const chartCard = (id, title, subtitle, tall = false) =>
@@ -727,6 +728,7 @@ function constructorResults(target) {
 
 const sections = [
   ["career", "All time historical driver rankings"],
+  ["teammates", "Driver teammate graph"],
   ["articles", "Articles"],
   ["constructors", "Constructor strength by season"],
   ["simulations", "2026 race simulations"],
@@ -752,6 +754,21 @@ function allResults() {
     charts,
   );
   rankings(document.getElementById("results-career"));
+  const graphSection = document.getElementById("section-teammates");
+  const loadGraph = async () => {
+    if (!graphSection.open) return;
+    graphSection.removeEventListener("toggle", loadGraph);
+    const host = graphSection.querySelector(".accordion-body");
+    host.textContent = "Loading the teammate graph…";
+    try {
+      const { teammatesView } = await import("./teammates.js");
+      if (host.isConnected)
+        disposeTeammateGraph = teammatesView(host, publication.facts?.teammateNetwork);
+    } catch {
+      host.textContent = "The teammate graph could not be loaded. Please reload to try again.";
+    }
+  };
+  graphSection.addEventListener("toggle", loadGraph);
   articlesSection(document.getElementById("results-articles"));
   constructorResults(document.getElementById("results-constructors"));
   method(document.getElementById("results-method"));
@@ -771,6 +788,7 @@ main.addEventListener(
 
 const routes = {
   rankings: "career",
+  teammates: "teammates",
   articles: "articles",
   constructors: "constructors",
   simulations: "simulations",
@@ -789,6 +807,8 @@ function openSection(route) {
 history.scrollRestoration = "manual";
 let firstRender = true;
 function render() {
+  disposeTeammateGraph?.();
+  disposeTeammateGraph = undefined;
   renderVersion++;
   charts.forEach((c) => c.destroy());
   charts = [];

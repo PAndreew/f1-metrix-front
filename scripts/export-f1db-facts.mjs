@@ -9,6 +9,74 @@ import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+function extractTeammateNetwork(db) {
+  // Match entrants by race round as well as constructor: customer cars do
+  // not make their drivers teammates. Keep retirements, but not non-starters.
+  const rows = db
+    .prepare(
+      `
+    SELECT DISTINCT r.id AS race, r.year, d.id, d.name, rr.constructor_id, e.entrant_id
+    FROM race_result rr
+    JOIN race r ON r.id = rr.race_id
+    JOIN driver d ON d.id = rr.driver_id
+    LEFT JOIN season_entrant_driver e ON e.year = r.year
+      AND e.driver_id = d.id AND e.constructor_id = rr.constructor_id
+      AND e.engine_manufacturer_id = rr.engine_manufacturer_id AND e.test_driver = 0
+      AND instr(';' || e.rounds || ';', ';' || r.round || ';') > 0
+    WHERE rr.position_text NOT IN ('DNP', 'DNPQ', 'DNQ', 'DNS')
+    ORDER BY r.year, r.id, d.id
+  `,
+    )
+    .all();
+  const names = [],
+    ids = new Map(),
+    seasons = [];
+  let year, race, drivers, pairs, teams;
+  const flushRace = () => {
+    const shared = new Set();
+    for (const team of teams?.values() ?? []) {
+      const members = [...team].sort((a, b) => a - b);
+      for (let i = 0; i < members.length; i++)
+        for (let j = i + 1; j < members.length; j++)
+          shared.add(`${members[i]},${members[j]}`);
+    }
+    for (const key of shared) pairs.set(key, (pairs.get(key) ?? 0) + 1);
+  };
+  for (const row of rows) {
+    if (row.race !== race) {
+      flushRace();
+      race = row.race;
+      teams = new Map();
+    }
+    if (row.year !== year) {
+      year = row.year;
+      drivers = new Set();
+      pairs = new Map();
+      seasons.push({ year, drivers, pairs });
+    }
+    if (!ids.has(row.id)) {
+      ids.set(row.id, names.length);
+      names.push(row.name);
+    }
+    const id = ids.get(row.id);
+    drivers.add(id);
+    if (row.entrant_id) {
+      const key = `${row.entrant_id}:${row.constructor_id}`;
+      if (!teams.has(key)) teams.set(key, new Set());
+      teams.get(key).add(id);
+    }
+  }
+  flushRace();
+  return {
+    names,
+    seasons: seasons.map(({ year, drivers, pairs }) => [
+      year,
+      [...drivers],
+      [...pairs].map(([key, count]) => [...key.split(",").map(Number), count]),
+    ]),
+  };
+}
+
 export function extractFacts(db, sourceRelease) {
   const all = (sql, ...params) => db.prepare(sql).all(...params);
   const get = (sql, ...params) => db.prepare(sql).get(...params);
@@ -126,7 +194,14 @@ export function extractFacts(db, sourceRelease) {
           .map(([id]) => id),
       };
     });
-  return { sourceRelease, season: year, races, champions, titles };
+  return {
+    sourceRelease,
+    season: year,
+    races,
+    champions,
+    titles,
+    teammateNetwork: extractTeammateNetwork(db),
+  };
 }
 
 export function validateFacts(facts) {
@@ -161,6 +236,37 @@ export function validateFacts(facts) {
   for (const years of Object.values(facts.champions))
     if (!Array.isArray(years) || !years.every(Number.isInteger))
       throw new Error("Invalid champion years in F1DB facts");
+  if (facts.teammateNetwork !== undefined) {
+    const { names, seasons } = facts.teammateNetwork ?? {};
+    if (
+      !Array.isArray(names) ||
+      !names.every((n) => typeof n === "string" && n) ||
+      !Array.isArray(seasons) ||
+      !seasons.length
+    )
+      throw new Error("Invalid teammate network in F1DB facts");
+    let last = 0;
+    for (const [year, drivers, pairs] of seasons) {
+      const members = new Set(drivers);
+      if (
+        !Number.isInteger(year) ||
+        year <= last ||
+        !drivers.length ||
+        members.size !== drivers.length ||
+        !drivers.every((id) => Number.isInteger(id) && Boolean(names[id])) ||
+        !pairs.every(
+          ([a, b, count]) =>
+            a < b &&
+            members.has(a) &&
+            members.has(b) &&
+            Number.isInteger(count) &&
+            count > 0,
+        )
+      )
+        throw new Error(`Invalid teammate network season: ${year}`);
+      last = year;
+    }
+  }
 }
 
 const here = fileURLToPath(import.meta.url);
@@ -177,7 +283,13 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   db.close();
   validateFacts(facts);
   const out = join(dirname(dirname(here)), "publication", "f1db-facts.json");
-  writeFileSync(out, JSON.stringify(facts, null, 1) + "\n");
+  const { teammateNetwork, ...otherFacts } = facts;
+  // Keep the existing facts readable and store each indexed season on one line.
+  const { names, seasons } = teammateNetwork;
+  writeFileSync(
+    out,
+    `${JSON.stringify(otherFacts, null, 1).slice(0, -2)},\n "teammateNetwork": {\n  "names": ${JSON.stringify(names)},\n  "seasons": [\n${seasons.map((row) => `   ${JSON.stringify(row)}`).join(",\n")}\n  ]\n }\n}\n`,
+  );
   console.log(
     `Wrote ${facts.races.length} ${facts.season} races and ${Object.keys(facts.champions).length} champions to ${out}`,
   );

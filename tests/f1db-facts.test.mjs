@@ -20,6 +20,19 @@ test("published F1DB facts are valid", () => {
   assert.ok(t2005.teammates.includes("giancarlo-fisichella"));
 });
 
+test("the published teammate network contains historical race pairings", () => {
+  const { names, seasons } = facts.teammateNetwork;
+  const season = (year) => seasons.find(([y]) => y === year);
+  const pair = (year, a, b) => {
+    const [i, j] = [names.indexOf(a), names.indexOf(b)].sort((x, y) => x - y);
+    return season(year)[2].find(([x, y]) => x === i && y === j)?.[2] ?? 0;
+  };
+  assert.equal(pair(1950, "Juan Manuel Fangio", "Nino Farina"), 6);
+  assert.ok(pair(2026, "Lando Norris", "Oscar Piastri") > 10);
+  assert.equal(pair(2026, "Lando Norris", "Lewis Hamilton"), 0);
+  assert.ok(season(2026)[1].includes(names.indexOf("Lewis Hamilton")));
+});
+
 test("invalid F1DB facts are rejected", () => {
   for (const bad of [
     null,

@@ -1142,3 +1142,115 @@ h1 {
 .post-body table {
   font-size: 14px;
 }
+
+.teammate-controls {
+  align-items: end;
+}
+.teammate-graph {
+  position: relative;
+  isolation: isolate;
+  height: clamp(330px, 55vw, 465px);
+  border: 1px solid #e6e3df;
+  border-radius: 6px;
+  background: #faf9f7;
+}
+.teammate-graph :is(svg, .teammate-dots) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.teammate-graph line {
+  stroke: #8c8680;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.teammate-dots button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.teammate-dots button::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: #554f4a;
+}
+.teammate-graph.is-crowded .teammate-dots button {
+  width: 10px;
+  height: 10px;
+}
+.teammate-graph.is-crowded .teammate-dots button::before {
+  width: 7px;
+  height: 7px;
+}
+.teammate-graph .is-dimmed {
+  opacity: 0.19;
+}
+.teammate-graph line.is-active {
+  stroke: #c4110a;
+  stroke-width: 2;
+}
+.teammate-dots :is(.is-neighbor, [aria-pressed="true"]) {
+  z-index: 1;
+}
+.teammate-dots :is(.is-neighbor, [aria-pressed="true"])::before {
+  background: #c4110a;
+}
+.teammate-dots button[aria-pressed="true"]::before {
+  outline: 2px solid #c4110a;
+  outline-offset: 2px;
+}
+.teammate-dots button span {
+  display: none;
+  position: absolute;
+  left: 100%;
+  width: max-content;
+  max-width: 140px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  color: #fff;
+  background: #282523;
+  font: 600 12px/1.35 system-ui, sans-serif;
+  pointer-events: none;
+}
+.teammate-dots button .label-left {
+  left: auto;
+  right: 100%;
+}
+.teammate-dots button:is(:hover, :focus-visible) {
+  z-index: 2;
+  opacity: 1;
+}
+.teammate-dots button:is(:hover, :focus-visible) span {
+  display: block;
+}
+.teammate-status {
+  font-weight: 600;
+}
+.teammate-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+.teammate-list button {
+  padding: 4px 8px;
+}
+.teammate-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

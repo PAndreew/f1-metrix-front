@@ -69,6 +69,31 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await page.locator('#menu a[href="#/rankings"]').click();
     await page.locator("#rows td.rank").first().waitFor();
     await page.locator("#search").waitFor();
+    // Driver dots highlight direct teammates without removing other drivers.
+    await page.locator(".menu-toggle").click();
+    await page.getByRole("link", { name: "Driver teammate graph" }).click();
+    const graph = page.getByRole("group", { name: "Driver teammate graph" });
+    const graphStatus = page.locator(".teammate-status");
+    const norris = graph.getByRole("button", { name: "Lando Norris", exact: true });
+    const oscar = graph.getByRole("button", { name: "Oscar Piastri", exact: true });
+    const hamilton = graph.getByRole("button", { name: "Lewis Hamilton", exact: true });
+    await norris.click();
+    assert.equal(await norris.getAttribute("aria-pressed"), "true");
+    assert.match(await oscar.getAttribute("class"), /is-neighbor/);
+    assert.match(await hamilton.getAttribute("class"), /is-dimmed/);
+    assert.equal(await graph.locator("line.is-active").count(), 1);
+    assert.ok(await graph.locator("line.is-dimmed").count());
+    assert.match(await graphStatus.innerText(), /Lando Norris · 1 direct teammate$/);
+    await page.getByRole("button", { name: "Clear selection" }).click();
+    assert.equal(await graph.locator(".is-dimmed").count(), 0);
+    const season = page.getByRole("combobox", { name: "Teammate graph season" });
+    await season.selectOption("all");
+    assert.ok(await graph.getByRole("button").count() > 700);
+    await page.getByRole("button", { name: "a driver in the teammate graph" }).click();
+    await page.getByRole("searchbox", { name: "Search a driver in the teammate graph" }).fill("fangio");
+    await page.keyboard.press("Enter");
+    assert.match(await graphStatus.innerText(), /Juan Manuel Fangio · \d+ direct teammates/);
+
     // The latest article has a timing chart, model results and all 71 laps.
     await page.locator("#section-articles > summary").click();
     // The RSS feed is linked and served as a valid feed.

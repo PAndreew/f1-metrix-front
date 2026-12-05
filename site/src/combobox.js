@@ -100,11 +100,15 @@ export function createCombobox(host, { label, options, value, onChange }) {
     const li = event.target.closest("li");
     if (li && items.indexOf(li) !== active) setActive(li);
   });
-  document.addEventListener("click", (event) => {
+  const outsideClick = (event) => {
     if (!host.contains(event.target)) close(false);
-  });
+  };
+  document.addEventListener("click", outsideClick);
   render();
   return {
+    destroy() {
+      document.removeEventListener("click", outsideClick);
+    },
     set(value) {
       current = value ?? "";
       render();
