@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import sqlite3
 from pathlib import Path
 
 
@@ -12,12 +13,27 @@ def passed(d):
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--completed-pilot',required=True);p.add_argument('--prior-diagnostics',required=True);p.add_argument('--observations',default='publication/simulations.json');p.add_argument('--output',default='publication/sequential-preview.json');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--completed-pilot',required=True);p.add_argument('--prior-diagnostics',required=True);p.add_argument('--observations',default='publication/simulations.json');p.add_argument('--output',default='publication/sequential-preview.json');p.add_argument('--results-db',help='Append missing race observations from F1DB');a=p.parse_args()
     source=json.loads(Path(a.completed_pilot).read_text());prior=json.loads(Path(a.prior_diagnostics).read_text());observations=json.loads(Path(a.observations).read_text())
     if not passed(prior) or source['cutoffExclusive']!='2026-01-01' or not source['priorApproximationCheck']['passed']:raise ValueError('Starting-prior checks failed')
     rows=source['races']
     if [r['round'] for r in rows]!=list(range(1,len(rows)+1)):raise ValueError('Only contiguous completed forecasts may be promoted')
     forecasts={r['round']:r for r in rows};new=[]
+    if a.results_db:
+        seen={r['round'] for r in observations['races']}
+        with sqlite3.connect(Path(a.results_db).resolve().as_uri()+'?mode=ro', uri=True) as db:
+            for race_id,rnd,day,name in db.execute('SELECT id,round,date,official_name FROM race WHERE year=2026 ORDER BY round'):
+                if rnd in seen or rnd not in forecasts:continue
+                drivers,excluded=[],[]
+                for driver,name_,team,pos,text,reason,eligible in db.execute("""SELECT d.driver_id,p.name,d.constructor_id,d.position_number,d.position_text,d.race_reason_retired,
+                    coalesce(d.race_reason_retired,'')='' AND coalesce(d.race_shared_car,0)=0 AND p.date_of_birth IS NOT NULL
+                    FROM race_data d JOIN driver p ON p.id=d.driver_id WHERE d.race_id=? AND d.type='RACE_RESULT' ORDER BY d.position_display_order""",(race_id,)):
+                    if eligible:
+                        drivers.append(dict(driverId=driver,name=name_,constructorId=team,officialPosition=pos,officialPositionText=text,actualEligibleRank=len(drivers)+1))
+                    else:
+                        excluded.append(dict(driverId=driver,name=name_,reason=reason or 'Not eligible'))
+                observations['races'].append(dict(id=race_id,round=rnd,date=day,name=name,eligibleCount=len(drivers),excluded=excluded,drivers=drivers))
+    if not set(forecasts)<={r['round'] for r in observations['races']}:raise ValueError('Missing observations for completed forecasts')
     for original in observations['races']:
         r={k:v for k,v in original.items() if k!='drivers'}
         if r['round'] not in forecasts:

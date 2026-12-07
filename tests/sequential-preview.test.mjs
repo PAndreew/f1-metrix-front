@@ -11,7 +11,8 @@ const load = () =>
 test("all currently available forecasts pass validation", () => {
   const s = load();
   validateSequentialPreview(s);
-  assert.equal(s.races.filter((r) => r.status === "ready").length, 20);
+  assert.equal(s.races.filter((r) => r.status === "ready").length, 23);
+  assert.deepEqual(s.races.slice(-3).map((r) => r.trainingThroughRound), [20, 21, 22]);
   assert.equal(s.races.filter((r) => r.status === "pending").length, 0);
 });
 for (const [name, change] of [
